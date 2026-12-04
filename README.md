@@ -4,24 +4,45 @@
 
 Every task manager makes you declare "repeat every 7 days" — and then that number is wrong forever, because your real life doesn't run on a fixed cadence. Adaptive Reminders flips it: you just use Reminders normally, and the system *measures* your rhythms from what you actually complete.
 
-## The three ideas
+## The ideas
 
-1. **Intervals are learned, not set.** When a recurring item is completed, the next one is scheduled from the *completion date* plus an interval the system re-estimates from your recent completion history (median of recent gaps, protected against one late week permanently distorting it). Recurring items carry their current estimate in the title: `Tp~13`, `Walk Mocha~2`, `Pantoprazole~46`.
+1. **Intervals are learned, not set.** When a recurring item is completed, the next one is scheduled from the *completion date* plus an interval the system re-estimates from your recent completion history (median of recent gaps, protected against one late week permanently distorting it). Recurring items carry their current estimate in the title: `Change Water Filter~90`, `Water the Plants~6`.
 2. **Recurring items are promoted by evidence, not configuration.** Do a one-off three or more times on a regular rhythm and the system graduates it into a recurring item on its own. You never fill in a repeat form.
 3. **Your working list is a rolling 7-day window.** Future items sleep in their category lists. When an item's due date comes within a week, it moves into your To Do list — as a subtask under a parent reminder for its category — and if you push it beyond a week, it moves back out. To Do never grows past a week, no matter how much the system is tracking behind it.
+4. **Date-only stays date-only.** Due dates in this system are dates, not times — nothing should ever sit on the board showing a spurious 12:00 AM. A sensor pass watches for items that pick up a stray midnight time (it happens, usually when an item is created by another app or a sync) and flags them so a later pass can rebuild them clean. The standard the whole system is held to: **open Reminders once, and the board is right** — no second open to wait for a repair, a filing, or a successor item.
 
 Supporting detail: the system counts how many times each item's due date gets pushed (`Due Date Changes` in the notes metadata), which turns "things you keep stalling on" into data instead of guilt.
+
+Two design rules hold everything together: the system is **stateless** — all of its state lives inside the reminders themselves (titles, notes metadata), never in a side database — and every step **checks before it creates**, so an interrupted run heals on the next open or close instead of duplicating work.
 
 ## How it works
 
 **Lists.** One `To Do` list plus seven category ("parent") lists: Shopping, Chores, Family, Personal, Work, Events, Bills. Inside To Do there are seven parent *reminders* with the same names; this week's items live under them as subtasks. (You can rename the categories — just keep the names identical in the lists, the parent reminders, and the `parentLists` array in the scripts.)
 
-**Triggers.** Everything runs off the Reminders app itself, via Shortcuts personal automations:
+**Triggers.** Everything runs off the Reminders app itself, via Shortcuts personal automations. The current production build is **v10**, two chains:
 
-- **Reminders OPENED →** *Update Due Date Counter* (compares each due date against the last-seen value in its notes, counts changes) and *Update To Do List* (the 7-day two-way mover).
-- **Reminders CLOSED →** *RecurranceUpdater*, a chain: `RecurrenceAnaylsis.js` (detect rhythms among completed one-offs, promote them) → *Update Completed Parent* (backfill the `Parent: X` tag onto recently completed reminders) → `MaintainAdaptiveReminders.js` (relearn intervals, create next iterations in the parent lists, log the run).
+- **Reminders OPENED →** *Update To Do List*, the open chain:
+  - **ClearMidnightTimes v5.3** — the date-only sensor. It detects recently created items carrying a timed midnight and marks them; rebuilding (not in-place editing) is what actually strips the time, because a reminder born with time components keeps them under every in-place write.
+  - **The filing pass** — the 7-day two-way mover described above.
+  - **Update Due Date Counter** — compares each due date against the last-seen value in its notes and counts changes.
+  - **Date-Only Sweep** — a gated repair pass that rebuilds the items the sensor flagged.
+  - **MirrorGate** — a small inline gate that keeps rapid open/close cycles from stacking the heavy passes on top of each other; it fails open, so a confused gate can never take a pass down with it.
+  - **The Bailiff** — a tail step that checks a marker log for passes a previous close left *owing* (a close that died mid-run) and runs exactly those, once, in the close chain's own order. Debts are collected on the open; nothing runs twice.
+- **Reminders CLOSED →** *RecurranceUpdater*, the close chain:
+  - `RecurrenceAnaylsis.js` — detects rhythms among completed one-offs and promotes them.
+  - *Update Completed Parent* — backfills the `Parent: X` tag onto recently completed reminders.
+  - **Adopt Orphans** — if you complete an item in its home list instead of in To Do, Adopt files that completion under its To Do parent in the same close, so the learning below still sees it.
+  - **The owed-recur check (Seat 2)** — catches completions made *outside* the app (for example, an item completed through another tool) whose next iteration was never created, and sees that the successor gets made — on the one open, not after a second one.
+  - `MaintainAdaptiveReminders.js` — relearns intervals, creates the next iterations in the parent lists, logs the run.
+  - A **filing sweep** for the close chain — so an item that comes into range during a close is filed in that same close instead of waiting for the next open — is built and in final verification now.
 
-**Metadata.** Items carry a small header in their notes: `Parent: Shopping**#recurring`, followed by a `----` block with `Last Due Date:` and `Due Date Changes:`. Anything you write in the notes beyond that is yours — it's preserved across iterations.
+**Metadata.** Items carry a small header in their notes: `Parent: Shopping**#recurring`, followed by a `----` block with `Last Due Date:` and `Due Date Changes:`. Anything you write in the notes beyond that is yours — it's preserved across iterations. Two control lines are read from the most recent completed copy: `Adaptive: Done` ends a series for good, and `Adaptive: Paused` (optionally `until YYYY-MM-DD`) suspends one without deleting its history.
+
+## Status
+
+- **v1.0.0** (October 2026) was the first public release — the kit in this repo.
+- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are the v1.0 versions; several v10 components live as inline scripts inside the shortcuts rather than as standalone files. A refreshed script drop is planned.
+- The system is currently in a **maintenance-only break (until about December 28, 2026)**: no new features are being built, but the chains are watched twice daily for deaths or principle breaks, and those get fixed. New ideas are being collected and vetted for after the break.
 
 ## Install
 
@@ -29,14 +50,10 @@ You need an iPhone with Shortcuts and the free **Scriptable** app.
 
 1. **Create the lists** above, and the seven same-named parent reminders inside To Do.
 2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name) and paste in the contents of the matching files. `Due_Date_Analysis.js` is optional (see below).
-3. **Add the shortcuts:**
-   - [Update To Do List](https://www.icloud.com/shortcuts/df18f3fd6ad54327bc5901ad51aa7bc4)
-   - [Update Due Date Counter](https://www.icloud.com/shortcuts/0f81adc14d21474f9aff24a159fae041)
-   - [RecurranceUpdater](https://www.icloud.com/shortcuts/340f158186984c8794eb24fb4fd54062)
-   - [Update Completed Parent](https://www.icloud.com/shortcuts/7539e04d509c4af78f4cef1e1558f76b)
+3. **Add the shortcuts.** The v1.0 iCloud share links have been retired — the shortcuts have changed substantially since (v10 adds the gates, the Bailiff, the sweep, Adopt Orphans, and the owed-recur check), and an old link would install a chain that no longer matches this README. The current shortcuts are **shared on request**: open an issue in this repo and I'll send the up-to-date links.
 4. **Create the automations** (personal automations can't be shared, so these three minutes are manual): Shortcuts → Automation → App → Reminders →
-   - *Is Opened* → Run Immediately → run Update Due Date Counter, then Update To Do List.
-   - *Is Closed* → Run Immediately → run RecurranceUpdater.
+   - *Is Opened* → run Update To Do List.
+   - *Is Closed* → run RecurranceUpdater.
 5. **Use Reminders normally.** Add items as subtasks of the right parent in To Do with a due date (a home-screen capture shortcut that asks title / category / due date helps). Complete things when you actually do them — completion times are the training data. Give the system a few weeks: items need ~3 completions before the learning kicks in.
 
 ## Make it yours
@@ -51,8 +68,9 @@ Nothing here is hard-coded to one person's life. The knobs, in the order you'll 
 
 ## Honest limitations
 
-- **It can fail silently, rarely.** iOS occasionally kills a script mid-run ("could not run script"). The system is designed for this: every step checks before creating, so a missed run just heals on the next open/close — no duplicates. Run logs land in iCloud Drive → Scriptable → Downloads (`MaintainLog.txt`, `NewReminders.txt`).
+- **It can fail silently, rarely.** iOS occasionally kills a script mid-run ("could not run script"). The system is designed for this: every step checks before creating, the gates keep heavy passes from overlapping, and the Bailiff collects whatever a dead close left owing — so a missed run heals on the next open/close, with no duplicates. Run logs land in iCloud Drive → Scriptable → Downloads (`MaintainLog.txt`, `NewReminders.txt`, and the chain marker log).
 - **Scriptable is required** for the learning parts and is lightly maintained (last release Sept 2024, works fine on current iOS). The mover and counter are pure Shortcuts.
+- **Some fixes can't be done in place.** A reminder born with time components can't be made date-only by editing it — the system rebuilds it instead, and the rebuild can only copy what Scriptable's Reminder API exposes (it has no access to flags, tags, parents, or alarms, which is why some steps live in Shortcuts rather than scripts).
 - **Due_Date_Analysis.js** is a standalone report (postponement patterns, category stats) that reads an exported `ReminderData.txt`. It's a manual extra, not part of the automation; the export tooling isn't included in this kit.
 - **Not for shared lists.** The metadata lives in notes and titles; people you share a list with will see the `~N` suffixes.
 
@@ -62,14 +80,14 @@ Those anchor the next occurrence to your completion — a good idea this system 
 
 ---
 
-*Built and refined through daily use. The scripts in this kit are the current versions, including robust interval learning (median + outlier rejection), calendar-day math, and preservation of your own notes across iterations.*
+*Built and refined through daily use. The learning in the scripts includes robust interval learning (median + outlier rejection), calendar-day math, a regime-change test so a genuine change of rhythm isn't filtered out as noise, and preservation of your own notes across iterations.*
 
 ## Repository layout
 
 - `scripts/MaintainAdaptiveReminders.js` — relearns intervals, creates next iterations, writes `MaintainLog.txt`
 - `scripts/RecurrenceAnaylsis.js` — detects rhythms among completed one-offs and promotes them
 - `scripts/Due_Date_Analysis.js` — optional standalone postponement/pattern report
-- The four shortcuts are distributed via the iCloud links in the Install section (shortcuts can't be committed to git in an installable form).
+- The shortcuts are distributed on request (see Install) — shortcuts can't be committed to git in an installable form.
 
 ## License
 
