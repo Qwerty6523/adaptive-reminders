@@ -41,12 +41,12 @@ Two design rules hold everything together: the system is **stateless** — all o
 ## Status
 
 - **v1.0.0** (October 2026) was the first public release — the kit in this repo.
-- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are the v1.0 versions; several v10 components live as inline scripts inside the shortcuts rather than as standalone files. A refreshed script drop is planned.
+- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are being brought back in line with production: `MaintainAdaptiveReminders.js` is now the current production version; `RecurrenceAnaylsis.js` is still the v1.0 version, pending its refresh. Several v10 components live as inline scripts inside the shortcuts rather than as standalone files.
 - The system is currently in a **maintenance-only break (until about December 28, 2026)**: no new features are being built, but the chains are watched twice daily for deaths or principle breaks, and those get fixed. New ideas are being collected and vetted for after the break.
 
 ## Install
 
-You need an iPhone with Shortcuts and the free **Scriptable** app.
+You need an iPhone with Shortcuts and the free **Scriptable** app (1.8 or later — the chains assume the 1.8 line).
 
 1. **Create the lists** above, and the seven same-named parent reminders inside To Do.
 2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name) and paste in the contents of the matching files. `Due_Date_Analysis.js` is optional (see below).
@@ -69,7 +69,7 @@ Nothing here is hard-coded to one person's life. The knobs, in the order you'll 
 ## Honest limitations
 
 - **It can fail silently, rarely.** iOS occasionally kills a script mid-run ("could not run script"). The system is designed for this: every step checks before creating, the gates keep heavy passes from overlapping, and the Bailiff collects whatever a dead close left owing — so a missed run heals on the next open/close, with no duplicates. Run logs land in iCloud Drive → Scriptable → Downloads (`MaintainLog.txt`, `NewReminders.txt`, and the chain marker log).
-- **Scriptable is required** for the learning parts and is lightly maintained (last release Sept 2024, works fine on current iOS). The mover and counter are pure Shortcuts.
+- **Scriptable is required** for the learning parts. It is actively maintained: the current release is 1.8.5 (November 2026), and the 1.8 line matters here — 1.8.2 added the "Allow Long Running" option for script actions in Shortcuts, and the system's script steps run with it on. The mover and counter are pure Shortcuts.
 - **Some fixes can't be done in place.** A reminder born with time components can't be made date-only by editing it — the system rebuilds it instead, and the rebuild can only copy what Scriptable's Reminder API exposes (it has no access to flags, tags, parents, or alarms, which is why some steps live in Shortcuts rather than scripts).
 - **Due_Date_Analysis.js** is a standalone report (postponement patterns, category stats) that reads an exported `ReminderData.txt`. It's a manual extra, not part of the automation; the export tooling isn't included in this kit.
 - **Not for shared lists.** The metadata lives in notes and titles; people you share a list with will see the `~N` suffixes.
