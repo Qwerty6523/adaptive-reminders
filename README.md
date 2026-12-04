@@ -43,7 +43,7 @@ Two design rules hold everything together: the system is **stateless** — all o
 ## Status
 
 - **v1.0.0** (October 2026) was the first public release — the kit in this repo.
-- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are the current production versions: `MaintainAdaptiveReminders.js` (including the December 2026 guarded run), `RecurrenceAnaylsis.js` (the guard-strip build), `ClearMidnightTimes-v5.3.js`, `AutoPush-v1.1.js`, and `OwedRecurCheck-1.0.js`. A few components (ChainGate, MirrorGate, the Bailiff) run as inline script steps inside the shortcuts rather than as standalone scripts; their canonical sources are in `scripts/` too. Personal names that appeared in code comments and example titles have been scrubbed from the copies in this repo; the logic is unchanged.
+- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are the current production versions: `MaintainAdaptiveReminders.js` (including the December 2026 guarded run), `RecurrenceAnaylsis.js` (the guard-strip build), `ClearMidnightTimes-v5.3.js`, `AutoPush-v1.1.js`, and `OwedRecurCheck-1.0.js`. A few components (ChainGate, MirrorGate, the Bailiff, and the owed-recur check) run as inline script steps inside the shortcuts rather than as standalone scripts; their canonical sources are in `scripts/` too, as files to copy and paste into those steps. Personal names that appeared in code comments and example titles have been scrubbed from the copies in this repo; the logic is unchanged.
 - The system is currently in a **maintenance-only break (until about December 28, 2026)**: no new features are being built, but the chains are watched twice daily for deaths or principle breaks, and those get fixed. New ideas are being collected and vetted for after the break.
 
 ## Install
@@ -51,8 +51,14 @@ Two design rules hold everything together: the system is **stateless** — all o
 You need an iPhone with Shortcuts and the free **Scriptable** app (1.8 or later — the chains assume the 1.8 line).
 
 1. **Create the lists** above, and the seven same-named parent reminders inside To Do.
-2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name), plus `ClearMidnightTimes`, `AutoPush`, and `OwedRecurCheck`, and paste in the contents of the matching files. The gate and Bailiff files (`ChainGate-1.1.js`, `MirrorGate-1.0.js`, `Bailiff-1.0.js`) are pasted into inline script steps inside the shortcuts instead of living in the script list. `Due_Date_Analysis.js` is optional (see below).
-3. **Add the shortcuts.** The v1.0 iCloud share links have been retired — the shortcuts have changed substantially since (v10 adds the gates, the Bailiff, the sweep, Adopt Orphans, and the owed-recur check), and an old link would install a chain that no longer matches this README. The current shortcuts are **shared on request**: open an issue in this repo and I'll send the up-to-date links.
+2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name), plus `ClearMidnightTimes` and `AutoPush`, and paste in the contents of the matching files. Four components don't live in the script list at all — they run as **inline script steps inside the shortcuts**, and their full source is in `scripts/` as files to copy and paste into those steps: `ChainGate-1.1.js` (in RecurranceUpdater), and `MirrorGate-1.0.js`, `Bailiff-1.0.js`, and `OwedRecurCheck-1.0.js` (in Update To Do List). `Due_Date_Analysis.js` is optional (see below).
+3. **Add the shortcuts.** The v1.0 iCloud share links have been retired — the shortcuts have changed substantially since (v10 adds the gates, the Bailiff, the sweep, Adopt Orphans, and the owed-recur check), and an old link would install a chain that no longer matches this README. Install the current v10 shortcuts from these links, in this order:
+   - **Update To Do List** — the open chain: https://www.icloud.com/shortcuts/38e49d21dd6842f2ac23d6bfbcdf26f8
+   - **RecurranceUpdater** — the close chain: https://www.icloud.com/shortcuts/dacc1ade61264df89b1b7aa034612678
+   - **Adopt Orphans (Close Chain)** — a close-chain dependency: https://www.icloud.com/shortcuts/7c59078fe7c84738a294890a9b7d47b0 — this is the seated copy RecurranceUpdater runs first on every close (the display-free build). It arrives named **Adopt Orphans**; RecurranceUpdater calls it by the name *Adopt Orphans (Close Chain)*, so rename it to that after installing, or re-point RecurranceUpdater's Run Shortcut step at the name it landed with.
+   - **Update Completed Parent** — a close-chain dependency: https://www.icloud.com/shortcuts/4b1e96dd0e714b0f993d0f70767b45ec
+
+   RecurranceUpdater calls Adopt Orphans (Close Chain) and Update Completed Parent by name, so all three close-chain shortcuts are required — install the two dependencies alongside it, and make sure their names match what it calls.
 4. **Create the automations** (personal automations can't be shared, so these three minutes are manual): Shortcuts → Automation → App → Reminders →
    - *Is Opened* → run Update To Do List.
    - *Is Closed* → run RecurranceUpdater.
@@ -90,12 +96,12 @@ Those anchor the next occurrence to your completion — a good idea this system 
 - `scripts/RecurrenceAnaylsis.js` — detects rhythms among completed one-offs and promotes them
 - `scripts/ClearMidnightTimes-v5.3.js` — the date-only sensor (marks timed-midnight items for rebuild)
 - `scripts/AutoPush-v1.1.js` — moves overdue items to today
-- `scripts/OwedRecurCheck-1.0.js` — the owed-recur check (Seat 2) for the open chain
+- `scripts/OwedRecurCheck-1.0.js` — the owed-recur check (Seat 2) for the open chain (runs as an inline step)
 - `scripts/Bailiff-1.0.js` — collects passes a dead close left owing (runs as an inline step in the open chain)
 - `scripts/ChainGate-1.1.js` — the close chain's head gate (runs as an inline step)
 - `scripts/MirrorGate-1.0.js` — the gate in front of the Counter step (runs as an inline step)
 - `scripts/Due_Date_Analysis.js` — optional standalone postponement/pattern report
-- The shortcuts are distributed on request (see Install) — shortcuts can't be committed to git in an installable form.
+- The shortcuts themselves are installed from the iCloud links in Install — shortcuts can't be committed to git in an installable form.
 
 ## License
 
