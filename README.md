@@ -23,25 +23,27 @@ Two design rules hold everything together: the system is **stateless** — all o
 
 - **Reminders OPENED →** *Update To Do List*, the open chain:
   - **ClearMidnightTimes v5.3** — the date-only sensor. It detects recently created items carrying a timed midnight and marks them; rebuilding (not in-place editing) is what actually strips the time, because a reminder born with time components keeps them under every in-place write.
+  - **The owed-recur check (Seat 2)** — catches completions made *outside* the app (for example, an item completed through another tool) whose next iteration was never created, and runs Maintain for exactly those items — before the filing pass, so a successor that's due inside the window is created and filed on the same open, not after a second one.
   - **The filing pass** — the 7-day two-way mover described above.
   - **Update Due Date Counter** — compares each due date against the last-seen value in its notes and counts changes.
   - **Date-Only Sweep** — a gated repair pass that rebuilds the items the sensor flagged.
-  - **MirrorGate** — a small inline gate that keeps rapid open/close cycles from stacking the heavy passes on top of each other; it fails open, so a confused gate can never take a pass down with it.
+  - **AutoPush** — moves anything overdue to today (by calendar day; future-dated and undated items are never touched).
+  - **MirrorGate** — a small inline gate in front of the Counter step that keeps rapid repeat opens from stacking Counter runs on top of each other; it fails open (any error in the gate means RUN), so a confused gate can never take a pass down with it.
   - **The Bailiff** — a tail step that checks a marker log for passes a previous close left *owing* (a close that died mid-run) and runs exactly those, once, in the close chain's own order. Debts are collected on the open; nothing runs twice.
 - **Reminders CLOSED →** *RecurranceUpdater*, the close chain:
+  - **ChainGate** — a small inline gate at the head that decides whether this close runs the Analyzer (RUN), skips it but runs the rest of the chain (SKIP), or stops the close outright (STOP), so burst closes don't stack Analyzer runs.
   - `RecurrenceAnaylsis.js` — detects rhythms among completed one-offs and promotes them.
   - *Update Completed Parent* — backfills the `Parent: X` tag onto recently completed reminders.
   - **Adopt Orphans** — if you complete an item in its home list instead of in To Do, Adopt files that completion under its To Do parent in the same close, so the learning below still sees it.
-  - **The owed-recur check (Seat 2)** — catches completions made *outside* the app (for example, an item completed through another tool) whose next iteration was never created, and sees that the successor gets made — on the one open, not after a second one.
   - `MaintainAdaptiveReminders.js` — relearns intervals, creates the next iterations in the parent lists, logs the run.
-  - A **filing sweep** for the close chain — so an item that comes into range during a close is filed in that same close instead of waiting for the next open — is built and in final verification now.
+  - A **filing sweep** for the close chain — so an item that comes into range during a close is filed in that same close instead of waiting for the next open — has been designed and sheeted; it is not installed yet.
 
 **Metadata.** Items carry a small header in their notes: `Parent: Shopping**#recurring`, followed by a `----` block with `Last Due Date:` and `Due Date Changes:`. Anything you write in the notes beyond that is yours — it's preserved across iterations. Two control lines are read from the most recent completed copy: `Adaptive: Done` ends a series for good, and `Adaptive: Paused` (optionally `until YYYY-MM-DD`) suspends one without deleting its history.
 
 ## Status
 
 - **v1.0.0** (October 2026) was the first public release — the kit in this repo.
-- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are being brought back in line with production: `MaintainAdaptiveReminders.js` is now the current production version; `RecurrenceAnaylsis.js` is still the v1.0 version, pending its refresh. Several v10 components live as inline scripts inside the shortcuts rather than as standalone files.
+- The production system has kept evolving through daily use and is now at **v10** (the chains above). The scripts under `scripts/` are the current production versions: `MaintainAdaptiveReminders.js` (including the December 2026 guarded run), `RecurrenceAnaylsis.js` (the guard-strip build), `ClearMidnightTimes-v5.3.js`, `AutoPush-v1.1.js`, and `OwedRecurCheck-1.0.js`. A few components (ChainGate, MirrorGate, the Bailiff) run as inline script steps inside the shortcuts rather than as standalone scripts; their canonical sources are in `scripts/` too. Personal names that appeared in code comments and example titles have been scrubbed from the copies in this repo; the logic is unchanged.
 - The system is currently in a **maintenance-only break (until about December 28, 2026)**: no new features are being built, but the chains are watched twice daily for deaths or principle breaks, and those get fixed. New ideas are being collected and vetted for after the break.
 
 ## Install
@@ -49,7 +51,7 @@ Two design rules hold everything together: the system is **stateless** — all o
 You need an iPhone with Shortcuts and the free **Scriptable** app (1.8 or later — the chains assume the 1.8 line).
 
 1. **Create the lists** above, and the seven same-named parent reminders inside To Do.
-2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name) and paste in the contents of the matching files. `Due_Date_Analysis.js` is optional (see below).
+2. **Install the Scriptable scripts** (in `scripts/`): create scripts named exactly `MaintainAdaptiveReminders` and `RecurrenceAnaylsis` (yes, the misspelling is load-bearing — the shortcuts call it by that name), plus `ClearMidnightTimes`, `AutoPush`, and `OwedRecurCheck`, and paste in the contents of the matching files. The gate and Bailiff files (`ChainGate-1.1.js`, `MirrorGate-1.0.js`, `Bailiff-1.0.js`) are pasted into inline script steps inside the shortcuts instead of living in the script list. `Due_Date_Analysis.js` is optional (see below).
 3. **Add the shortcuts.** The v1.0 iCloud share links have been retired — the shortcuts have changed substantially since (v10 adds the gates, the Bailiff, the sweep, Adopt Orphans, and the owed-recur check), and an old link would install a chain that no longer matches this README. The current shortcuts are **shared on request**: open an issue in this repo and I'll send the up-to-date links.
 4. **Create the automations** (personal automations can't be shared, so these three minutes are manual): Shortcuts → Automation → App → Reminders →
    - *Is Opened* → run Update To Do List.
@@ -86,6 +88,12 @@ Those anchor the next occurrence to your completion — a good idea this system 
 
 - `scripts/MaintainAdaptiveReminders.js` — relearns intervals, creates next iterations, writes `MaintainLog.txt`
 - `scripts/RecurrenceAnaylsis.js` — detects rhythms among completed one-offs and promotes them
+- `scripts/ClearMidnightTimes-v5.3.js` — the date-only sensor (marks timed-midnight items for rebuild)
+- `scripts/AutoPush-v1.1.js` — moves overdue items to today
+- `scripts/OwedRecurCheck-1.0.js` — the owed-recur check (Seat 2) for the open chain
+- `scripts/Bailiff-1.0.js` — collects passes a dead close left owing (runs as an inline step in the open chain)
+- `scripts/ChainGate-1.1.js` — the close chain's head gate (runs as an inline step)
+- `scripts/MirrorGate-1.0.js` — the gate in front of the Counter step (runs as an inline step)
 - `scripts/Due_Date_Analysis.js` — optional standalone postponement/pattern report
 - The shortcuts are distributed on request (see Install) — shortcuts can't be committed to git in an installable form.
 
